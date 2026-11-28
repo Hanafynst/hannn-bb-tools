@@ -1,0 +1,185 @@
+name: Build BB Tools
+
+# Builds open-source bug bounty tools that are missing locally, from their
+# public upstream repos. One matrix job per tool; a failing job never blocks
+# the others (fail-fast: false). Triggered manually only.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ---- Go ----
+          - name: osmedeus
+            repo: osmedeus/osmedeus
+            kind: go
+          - name: assetfinder
+            repo: tomnomnom/assetfinder
+            kind: go
+          - name: gotator
+            repo: Josue87/gotator
+            kind: go
+          - name: aquatone
+            repo: michenriksen/aquatone
+            kind: go
+          - name: cloudlist
+            repo: projectdiscovery/cloudlist
+            kind: go
+          # ---- Rust ----
+          - name: findomain
+            repo: Findomain/Findomain
+            kind: rust
+            binary: target/release/findomain
+          - name: rustscan
+            repo: RustScan/RustScan
+            kind: rust
+            binary: target/release/rustscan
+          - name: jwt-hack
+            repo: hahwul/jwt-hack
+            kind: rust
+            binary: target/release/jwt-hack
+          - name: apihunter
+            repo: Teycir/ApiHunter
+            kind: rust
+            binary: target/release/apihunter
+          # ---- C ----
+          - name: zmap
+            repo: zmap/zmap
+            kind: cmake
+            binary: src/zmap
+          - name: nmap
+            repo: nmap/nmap
+            kind: nmap
+            binary: nmap
+          # ---- Gradle (Burp extensions) ----
+          - name: autorize
+            repo: Quitten/Autorize
+            kind: gradle
+          - name: active-scan-plus-plus
+            repo: PortSwigger/active-scan-plus-plus
+            kind: gradle
+          - name: backslash-powered-scanner
+            repo: PortSwigger/backslash-powered-scanner
+            kind: gradle
+          - name: authmatrix
+            repo: PortSwigger/authmatrix
+            kind: gradle
+          - name: logger-plus-plus
+            repo: PortSwigger/logger-plus-plus
+            kind: gradle
+          - name: hackvertor
+            repo: PortSwigger/hackvertor
+            kind: gradle
+          - name: idor-scanner
+            repo: 6h4ack/IDOR-Scanner
+            kind: gradle
+
+    steps:
+      - name: Checkout upstream tool
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          path: src
+
+      - name: Record upstream commit
+        run: |
+          cd src
+          echo "repo: ${{ matrix.repo }}" > ../build-info.txt
+          echo "commit: $(git rev-parse HEAD)" >> ../build-info.txt
+          echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> ../build-info.txt
+          echo "runner: $(uname -m) ubuntu-latest" >> ../build-info.txt
+          cat ../build-info.txt
+
+      - name: Setup Go
+        if: matrix.kind == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - name: Build (Go)
+        if: matrix.kind == 'go'
+        run: |
+          cd src
+          if [ -d "cmd/${{ matrix.name }}" ]; then PKG="./cmd/${{ matrix.name }}"; else PKG="."; fi
+          echo "building package $PKG"
+          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "../${{ matrix.name }}" "$PKG"
+          ls -la "../${{ matrix.name }}"
+
+      - name: Setup Rust
+        if: matrix.kind == 'rust'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build (Rust)
+        if: matrix.kind == 'rust'
+        run: |
+          cd src
+          cargo build --release --locked || cargo build --release
+          ls -la "${{ matrix.binary }}"
+
+      - name: Build (zmap, cmake)
+        if: matrix.kind == 'cmake'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpcap-dev libgmp-dev gengetopt cmake pkg-config > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          cd src
+          cmake .
+          make -j2
+          ls -la "${{ matrix.binary }}"
+
+      - name: Build (nmap, autotools)
+        if: matrix.kind == 'nmap'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpcap-dev libpcre3-dev libssl-dev > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          cd src
+          ./configure --without-zenmap --without-ncat --without-nping --without-ndiff > /tmp/configure.log 2>&1 || tail -30 /tmp/configure.log
+          make -j2
+          ls -la "${{ matrix.binary }}"
+
+      - name: Setup JDK
+        if: matrix.kind == 'gradle'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build (Gradle, Burp extension)
+        if: matrix.kind == 'gradle'
+        run: |
+          cd src
+          if [ -x ./gradlew ]; then ./gradlew build -x test; else gradle build -x test; fi
+          ls -la build/libs/
+
+      - name: Stage artifact (binary tools)
+        if: matrix.kind != 'gradle'
+        run: |
+          mkdir -p artifact
+          if [ "${{ matrix.kind }}" = "go" ]; then
+            cp "${{ matrix.name }}" artifact/
+          else
+            cp "src/${{ matrix.binary }}" artifact/
+          fi
+          cp build-info.txt artifact/
+          ls -la artifact/
+
+      - name: Stage artifact (Gradle JAR)
+        if: matrix.kind == 'gradle'
+        run: |
+          mkdir -p artifact
+          cp src/build/libs/*.jar artifact/
+          cp build-info.txt artifact/
+          ls -la artifact/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-${{ matrix.name }}
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 90
