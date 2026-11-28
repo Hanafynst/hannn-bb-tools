@@ -65,10 +65,11 @@ jobs:
             kind: gradle
           - name: authmatrix
             repo: PortSwigger/authmatrix
-            kind: gradle
+            kind: pyext
           - name: logger-plus-plus
             repo: PortSwigger/logger-plus-plus
             kind: gradle
+            java-version: '17'
           - name: hackvertor
             repo: PortSwigger/hackvertor
             kind: gradle
@@ -135,7 +136,7 @@ jobs:
         if: matrix.kind == 'cmake'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libpcap-dev libgmp-dev gengetopt cmake pkg-config libjudy-dev libjson-c-dev byacc flex > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          sudo apt-get install -y -qq libpcap-dev libgmp-dev gengetopt cmake pkg-config libjudy-dev libjson-c-dev byacc flex libunistring-dev > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
           cd src
           cmake .
           make -j2
@@ -156,7 +157,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: ${{ matrix.java-version || '21' }}
 
       - name: Build (Gradle, Burp extension)
         if: matrix.kind == 'gradle'
@@ -172,7 +173,7 @@ jobs:
           echo "Python/Jython Burp extension — packaged as source, no compilation needed."
 
       - name: Stage artifact (binary tools)
-        if: matrix.kind != 'gradle'
+        if: matrix.kind == 'go' || matrix.kind == 'rust' || matrix.kind == 'cmake' || matrix.kind == 'nmap'
         run: |
           mkdir -p artifact
           if [ "${{ matrix.kind }}" = "go" ]; then
@@ -187,10 +188,10 @@ jobs:
         if: matrix.kind == 'gradle'
         run: |
           mkdir -p artifact
-          find src -name '*.jar' -path '*build/libs*' -exec cp -t artifact/ {} +
+          find src -name '*.jar' \( -path '*build/libs*' -o -path '*releases*' \) -exec cp -t artifact/ {} +
           cp build-info.txt artifact/
           ls -la artifact/
-          test -n "$(ls -A artifact/*.jar 2>/dev/null)" || { echo "ERROR: no JAR found under build/libs"; exit 1; }
+          test -n "$(ls -A artifact/*.jar 2>/dev/null)" || { echo "ERROR: no JAR found under build/libs or releases"; exit 1; }
 
       - name: Stage artifact (Python extension source)
         if: matrix.kind == 'pyext'

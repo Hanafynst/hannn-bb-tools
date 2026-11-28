@@ -35,7 +35,7 @@ These are the tools that could not be built on the small local VM
 | autorize | Quitten/Autorize | Python source (Burp ext., no build) |
 | active-scan-plus-plus | PortSwigger/active-scan-plus-plus | Gradle (Burp ext.) |
 | backslash-powered-scanner | PortSwigger/backslash-powered-scanner | Gradle (Burp ext.) |
-| authmatrix | PortSwigger/authmatrix | Gradle (Burp ext.) |
+| authmatrix | PortSwigger/authmatrix | Python source (Burp ext., no build) |
 | logger-plus-plus | PortSwigger/logger-plus-plus | Gradle (Burp ext.) |
 | hackvertor | PortSwigger/hackvertor | Gradle (Burp ext.) |
 | idor-scanner | 6h4ack/IDOR-Scanner | Python source (no build) |
