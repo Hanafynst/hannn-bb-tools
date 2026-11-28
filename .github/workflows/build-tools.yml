@@ -16,7 +16,7 @@ jobs:
         include:
           # ---- Go ----
           - name: osmedeus
-            repo: osmedeus/osmedeus
+            repo: j3ssie/osmedeus
             kind: go
           - name: assetfinder
             repo: tomnomnom/assetfinder
@@ -56,10 +56,7 @@ jobs:
             repo: nmap/nmap
             kind: nmap
             binary: nmap
-          # ---- Gradle (Burp extensions) ----
-          - name: autorize
-            repo: Quitten/Autorize
-            kind: gradle
+          # ---- Gradle (Burp extensions, Java) ----
           - name: active-scan-plus-plus
             repo: PortSwigger/active-scan-plus-plus
             kind: gradle
@@ -75,9 +72,13 @@ jobs:
           - name: hackvertor
             repo: PortSwigger/hackvertor
             kind: gradle
+          # ---- Python Burp extensions (source only, no build) ----
+          - name: autorize
+            repo: Quitten/Autorize
+            kind: pyext
           - name: idor-scanner
             repo: 6h4ack/IDOR-Scanner
-            kind: gradle
+            kind: pyext
 
     steps:
       - name: Checkout upstream tool
@@ -108,7 +109,15 @@ jobs:
           cd src
           if [ -d "cmd/${{ matrix.name }}" ]; then PKG="./cmd/${{ matrix.name }}"; else PKG="."; fi
           echo "building package $PKG"
-          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "../${{ matrix.name }}" "$PKG"
+          if [ -f go.mod ]; then
+            CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "../${{ matrix.name }}" "$PKG"
+          elif GO111MODULE=off CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "../${{ matrix.name }}" "$PKG" 2>/tmp/gobuild.log; then
+            echo "built in GOPATH mode (pre-module tool)"
+          else
+            echo "GOPATH mode failed, trying temp module + tidy:"
+            tail -5 /tmp/gobuild.log
+            go mod init tempbuild && go mod tidy && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "../${{ matrix.name }}" "$PKG"
+          fi
           ls -la "../${{ matrix.name }}"
 
       - name: Setup Rust
@@ -126,7 +135,7 @@ jobs:
         if: matrix.kind == 'cmake'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libpcap-dev libgmp-dev gengetopt cmake pkg-config > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          sudo apt-get install -y -qq libpcap-dev libgmp-dev gengetopt cmake pkg-config libjudy-dev libjson-c-dev byacc flex > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
           cd src
           cmake .
           make -j2
@@ -147,14 +156,20 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Build (Gradle, Burp extension)
         if: matrix.kind == 'gradle'
         run: |
           cd src
           if [ -x ./gradlew ]; then ./gradlew build -x test; else gradle build -x test; fi
-          ls -la build/libs/
+          find . -name '*.jar' -path '*build/libs*' | head -10
+
+      - name: Package (Python Burp extension, no build)
+        if: matrix.kind == 'pyext'
+        run: |
+          ls src/
+          echo "Python/Jython Burp extension — packaged as source, no compilation needed."
 
       - name: Stage artifact (binary tools)
         if: matrix.kind != 'gradle'
@@ -172,7 +187,17 @@ jobs:
         if: matrix.kind == 'gradle'
         run: |
           mkdir -p artifact
-          cp src/build/libs/*.jar artifact/
+          find src -name '*.jar' -path '*build/libs*' -exec cp -t artifact/ {} +
+          cp build-info.txt artifact/
+          ls -la artifact/
+          test -n "$(ls -A artifact/*.jar 2>/dev/null)" || { echo "ERROR: no JAR found under build/libs"; exit 1; }
+
+      - name: Stage artifact (Python extension source)
+        if: matrix.kind == 'pyext'
+        run: |
+          mkdir -p "artifact/${{ matrix.name }}-src"
+          cp -r src/. "artifact/${{ matrix.name }}-src/"
+          rm -rf "artifact/${{ matrix.name }}-src/.git"
           cp build-info.txt artifact/
           ls -la artifact/
 

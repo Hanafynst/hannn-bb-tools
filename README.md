@@ -21,7 +21,7 @@ These are the tools that could not be built on the small local VM
 
 | Tool | Upstream | Kind |
 |---|---|---|
-| osmedeus | osmedeus/osmedeus | Go |
+| osmedeus | j3ssie/osmedeus | Go |
 | assetfinder | tomnomnom/assetfinder | Go |
 | gotator | Josue87/gotator | Go |
 | aquatone | michenriksen/aquatone | Go |
@@ -32,13 +32,13 @@ These are the tools that could not be built on the small local VM
 | apihunter | Teycir/ApiHunter | Rust |
 | zmap | zmap/zmap | C (cmake) |
 | nmap | nmap/nmap | C (autotools) |
-| autorize | Quitten/Autorize | Gradle (Burp ext.) |
+| autorize | Quitten/Autorize | Python source (Burp ext., no build) |
 | active-scan-plus-plus | PortSwigger/active-scan-plus-plus | Gradle (Burp ext.) |
 | backslash-powered-scanner | PortSwigger/backslash-powered-scanner | Gradle (Burp ext.) |
 | authmatrix | PortSwigger/authmatrix | Gradle (Burp ext.) |
 | logger-plus-plus | PortSwigger/logger-plus-plus | Gradle (Burp ext.) |
 | hackvertor | PortSwigger/hackvertor | Gradle (Burp ext.) |
-| idor-scanner | 6h4ack/IDOR-Scanner | Gradle (Burp ext.) |
+| idor-scanner | 6h4ack/IDOR-Scanner | Python source (no build) |
 
 ## Usage
 
