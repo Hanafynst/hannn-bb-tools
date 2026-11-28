@@ -1,4 +1,4 @@
-# docu-floq-bb-tools
+# hannn-bb-tools
 
 Build workflows for open-source bug bounty / penetration-testing tools.
 
